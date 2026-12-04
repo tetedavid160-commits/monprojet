@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SolarBuddy - Rapport d'Analyse</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <header>
+        <h1>Solar<span>Buddy</span> : Le Verdict</h1>
+    </header>
+
+    <div class="container text-center">
+        <h2>Rapport technique du toit</h2>
+        <p>Configuration testée : <strong>Orientation {{ orientation }} à {{ inclinaison }}° d'inclinaison</strong>.</p>
+        <p>L'optimum scientifique précis calculé pour votre position GPS est de : <strong>{{ optimum }}° Plein Sud</strong>.</p>
+
+        <div class="result-card {% if perte <= 20 %}success{% endif %}">
+            <h3>Perte énergétique estimée : <span class="perte-valeur">{{ perte }}%</span></h3>
+            <p class="conseil-texte">{{ conseil | safe }}</p>
+        </div>
+
+        <div class="financial-card">
+          <h3>Impact financier sur 1 an :</h3>
+          <p class="financial-alert">- {{ "{:,}".format(perte_financiere).replace(",", " ") }} FCFA</p>
+          <p class="sub-text">C'est le montant gaspillé en pertes d'énergie par rapport à une installation optimale sur une année complète.</p>
+        </div>
+
+        <div style="margin-top: 30px;">
+            <a href="/" class="btn-retour">Faire une nouvelle simulation</a>
+        </div>
+    </div>
+
+</body>
+</html>

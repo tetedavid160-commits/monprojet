@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SolarBuddy - Simulateur Solaire Intelligent</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+    <header>
+        <h1>Solar<span>Buddy</span></h1>
+        <p>L'informatique L1 au service de la transition énergétique au Togo</p>
+    </header>
+
+    <div class="container">
+        <div class="grid">
+            
+            <div class="form-section">
+                <h2>Simuler un toit</h2>
+                <form method="POST" action="/">
+                    <label for="adresse">Adresse du bâtiment :</label>
+                      <input type="text" id="adresse" name="adresse" placeholder="Cliquez sur la carte pour générer l'adresse">
+                    <label for="ville">Ville et Pays détectés :</label>
+                      <input type="text" id="ville" name="ville" placeholder="Cliquez sur la carte pour détecter la ville" readonly style="background-color: #f4f4f4;">
+                    <label for="orientation">Orientation du toit :</label>
+                    <select id="orientation" name="orientation" onchange="mettreAJour3D()">
+                      <option value="Sud">Plein Sud</option>
+                      <option value="Est">Est</option>
+                      <option value="Ouest">Ouest</option>
+                      <option value="Nord">Plein Nord</option>
+                    </select>
+                    <div id="map" style="width: 100%; height: 300px; margin-top: 15px; border-radius: 8px; border: 2px solid #2c3e50;"></div>
+                    <input type="hidden" id="latitude" name="latitude" value="6.13"> <input type="hidden" id="longitude" name="longitude" value="1.22">
+
+                    <label for="inclinaison">Inclinaison du toit (en degrés) :</label>
+                    <input type="number" id="inclinaison" name="inclinaison" value="30" min="0" max="90" oninput="mettreAJour3D()" required>
+
+                    <button type="submit">Lancer l'analyse physique</button>
+                </form>
+            </div>
+
+            <div class="visual-section">
+                <h2>Visualisation 3D (Live)</h2>
+                <div id="canvas-container">
+                </div>
+                <p class="info-3d">Le cube représente la maison. La face coloré représente vos panneaux solaires.</p>
+                {% if perte is defined %}
+               <div class="result-box" style="margin-top: 25px; padding: 15px; border-radius: 8px; background-color: #fff; border-left: 5px solid #f39c12; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+                   <h3 style="color: #2c3e50; margin-top: 0;">📊 Résultat de l'analyse financière :</h3>
+    
+                   <p>À cause de l'orientation de votre toit, votre manque à gagner est estimé à :</p>
+    
+                  <div class="chiffre-cle" style="font-size: 22px; color: #f39c12; font-weight: bold; margin: 10px 0;">
+                    <strong>{{ perte_financiere }} F CFA / an</strong>
+                  </div>
+    
+                  <p style="line-height: 1.5; color: #555;"><strong>💡 Conseil technique :</strong><br>{{ conseil | safe }}</p>
+    
+                  <p style="margin-top: 15px;">
+                    <small style="color: #7f8c8d; font-size: 11px;">
+                      *Cette somme représente ce que vous devrez continuer à payer à la compagnie d'électricité sur 1 an pour compenser le manque de production de vos panneaux.
+                    </small>
+                  </p>
+                </div>
+                {% endif %}
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // 1. Initialisation de la Scène, Caméra et Moteur de rendu
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf8f9fa);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / 300, 0.1, 1000);
+        camera.position.set(0, 3, 5);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, 300);
+        container.appendChild(renderer.domElement);
+
+    
+        const light1 = new THREE.DirectionalLight(0xffffff, 1);
+        light1.position.set(5, 10, 7);
+        scene.add(light1);
+        const light2 = new THREE.AmbientLight(0x404040, 1.5);
+        scene.add(light2);
+
+        
+        const geometry = new THREE.BoxGeometry(2, 1.2, 2);
+        
+    
+        const matMur = new THREE.MeshLambertMaterial({ color: 0x7f8c8d });
+        const matPanneau = new THREE.MeshLambertMaterial({ color: 0xf1c40f }); // Face active
+
+        
+        const listeMateriaux = [matMur, matMur, matPanneau, matMur, matMur, matMur];
+        const maison = new THREE.Mesh(geometry, listeMateriaux);
+        scene.add(maison);
+
+        // Fonction de mise à jour dynamique selon les inputs du formulaire
+        function mettreAJour3D() {
+            const orientation = document.getElementById('orientation').value;
+            const inclinaison = parseFloat(document.getElementById('inclinaison').value) || 0;
+
+            // Dictionnaire de rotation en fonction de l'orientation (en Radians)
+            const angles = { "Sud": 0, "Est": Math.PI / 2, "Ouest": -Math.PI / 2, "Nord": Math.PI };
+            
+            // Animation/Rotation fluide vers la position ciblée
+            maison.rotation.y = angles[orientation];
+            maison.rotation.x = THREE.MathUtils.degToRad(inclinaison - 30) * 0.3; 
+            
+            // Changement de couleur dynamique : si c'est Nord (mauvais), le panneau devient rouge
+            if(orientation === "Nord") {
+                matPanneau.color.setHex(0xe74c3c); // Rouge alerte
+            } else if(orientation === "Est" || orientation === "Ouest") {
+                matPanneau.color.setHex(0xe67e22); // Orange perte moyenne
+            } else {
+                matPanneau.color.setHex(0x2ecc71); // Vert optimal
+            }
+        }
+
+        // 5. Boucle d'animation
+        function animate() {
+            requestAnimationFrame(animate);
+            // Petite rotation permanente très légère pour montrer que c'est de la vraie 3D en cours de calcul
+            maison.rotation.y += 0.003; 
+            renderer.render(scene, camera);
+        }
+
+        // Ajustement automatique si la fenêtre change de taille
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / 300;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, 300);
+        });
+
+        // Lancement initial
+        mettreAJour3D();
+        animate();
+    </script>
+    <script>
+    // 1. On crée la carte du monde
+    var map = L.map('map').setView([20.0, 0.0], 2); 
+
+    // 2. On charge le fond de carte OpenStreetMap
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    
+    var marker = L.marker([6.137, 1.212], {draggable: true}).addTo(map);
+
+    // 4. La fonction qui interroge internet pour trouver l'adresse du clic
+    function recupererAdresseEtVille(lat, lng) {
+        // On met à jour les coordonnées cachées pour Python
+        document.getElementById('latitude').value = lat.toFixed(4);
+        document.getElementById('longitude').value = lng.toFixed(4);
+
+        // On affiche un message de chargement dans les cases
+        document.getElementById('ville').value = "Détection en cours...";
+        document.getElementById('adresse').value = "Recherche de la rue...";
+        
+        // On appelle le serveur mondial d'OpenStreetMap (Nominatim)
+        var url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
+
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                if (data.address) {
+                    // On extrait la ville et le pays
+                    var ville = data.address.city || data.address.town || data.address.village || data.address.state || "Zone isolée";
+                    var pays = data.address.country || "";
+                    
+                    // On extrait la rue et le quartier
+                    var rue = data.address.road || "";
+                    var quartier = data.address.neighbourhood || data.address.suburb || "";
+                    var adresseComplete = [rue, quartier].filter(Boolean).join(", ") || "Proche de " + ville;
+
+                    // MAQUETTE DYNAMIQUE : On écrit le résultat directement dans le formulaire !
+                    document.getElementById('ville').value = `${ville}, ${pays}`;
+                    document.getElementById('adresse').value = adresseComplete;
+                }
+            })
+            .catch(error => {
+                console.error("Erreur :", error);
+            });
+    }
+
+    // 5. On dit à la carte : "Si l'utilisateur clique, déplace le marqueur et cherche l'adresse"
+    map.on('click', function(e) {
+        marker.setLatLng(e.latlng);
+        recupererAdresseEtVille(e.latlng.lat, e.latlng.lng);
+    });
+
+    // Si l'utilisateur glisse le marqueur
+    marker.on('dragend', function(e) {
+        var position = marker.getLatLng();
+        recupererAdresseEtVille(position.lat, position.lng);
+    });
+
+    // Option de secours pour forcer la carte à s'afficher si elle bugge au démarrage
+    setTimeout(function(){ map.invalidateSize(); }, 500);
+</script>
+</body>
+</html>
